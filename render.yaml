@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: whatsapp-pairing-server
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: API_KEY
+        generateValue: true
+      - key: WEBHOOK_URL
+        value: ""
+    disk:
+      name: whatsapp-sessions
+      mountPath: /opt/render/project/src/sessions
+      sizeGB: 1

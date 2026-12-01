@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhatsApp Pairing-Code Server</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 32px auto; padding: 0 16px; line-height: 1.5; color: #111; }
+  h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 28px; }
+  input, button { font-size: 16px; padding: 10px; margin: 4px 0; }
+  input { width: 100%; box-sizing: border-box; }
+  button { cursor: pointer; }
+  .code { font-size: 42px; letter-spacing: 8px; font-weight: 700; text-align: center; padding: 16px; background: #eef7ee; border: 2px dashed #25d366; margin: 12px 0; word-break: break-all; }
+  .status { padding: 10px; background: #f2f2f2; }
+  .warn { background: #fff4e5; padding: 12px; border-left: 4px solid #e6a700; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #f6f6f6; padding: 10px; font-size: 13px; }
+  label { font-weight: 600; display: block; margin-top: 10px; }
+  .muted { color: #666; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>WhatsApp Pairing-Code Server</h1>
+<p class="muted">Links a WhatsApp number via Linked Devices. No Meta token, no Phone Number ID, no WABA ID. This uses the WhatsApp Web protocol (Baileys), not the official Meta Cloud API.</p>
+
+<div class="warn"><strong>Ban warning:</strong> this is not Meta verified. Start with known, opted-in contacts, keep volume low, and never send bulk or cold messages. WhatsApp can disconnect the session or temporarily ban a number for spammy behaviour.</div>
+
+<h2>1. Connection status</h2>
+<div class="status" id="status">Loading…</div>
+<button onclick="loadStatus()">Refresh status</button>
+<button onclick="loadQr()">Show QR code</button>
+<div id="qr"></div>
+
+<h2>2. Get a pairing code</h2>
+<label>Your WhatsApp number, digits only with country code</label>
+<input id="phone" placeholder="15551234567" inputmode="numeric">
+<label>API key (only if API_KEY is set on the server)</label>
+<input id="apiKey" placeholder="leave empty if no API key is set" autocomplete="off">
+<button onclick="getCode()">Get pairing code</button>
+<div id="codeOut"></div>
+<ol>
+  <li>On your phone, open WhatsApp.</li>
+  <li>Go to <strong>Settings &gt; Linked Devices &gt; Link a Device</strong>.</li>
+  <li>Tap <strong>“Link with phone number instead”</strong>.</li>
+  <li>Enter the 8-character code above. It expires in a few minutes.</li>
+</ol>
+
+<h2>3. Send a test message</h2>
+<p class="muted">Only works after a number is linked. Send to a number you own first.</p>
+<label>To (digits only, with country code)</label>
+<input id="to" placeholder="15551234567" inputmode="numeric">
+<label>Message</label>
+<input id="text" placeholder="Hello from the pairing server">
+<button onclick="sendMsg()">Send message</button>
+<pre id="sendOut"></pre>
+
+<h2>4. Recent incoming messages</h2>
+<button onclick="loadMessages()">Load messages</button>
+<pre id="msgs"></pre>
+
+<script>
+async function loadStatus() {
+  const r = await fetch('/status');
+  const j = await r.json();
+  document.getElementById('status').textContent =
+    'Connected: ' + j.connected + ' | State: ' + j.connection +
+    ' | Phone: ' + (j.phone || 'not linked') + ' | Last seen: ' + (j.lastSeen || 'never');
+}
+async function loadQr() {
+  const r = await fetch('/qr?format=json');
+  const j = await r.json();
+  document.getElementById('qr').innerHTML = j.qrDataUrl
+    ? '<p>Scan this in WhatsApp &gt; Settings &gt; Linked Devices &gt; Link a Device:</p><img src="' + j.qrDataUrl + '" alt="WhatsApp QR code" style="max-width:320px">'
+    : '<p>' + (j.message || 'No QR available') + '</p>';
+}
+async function getCode() {
+  const phone = document.getElementById('phone').value.trim();
+  const apiKey = document.getElementById('apiKey').value.trim();
+  const r = await fetch('/pairing-code', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'x-api-key': apiKey } : {}) },
+    body: JSON.stringify({ phone })
+  });
+  const j = await r.json();
+  document.getElementById('codeOut').innerHTML = j.ok
+    ? '<div class="code">' + j.code + '</div><p class="muted">Enter this code on your phone. Expires in about ' + j.expiresInMinutes + ' minutes.</p>'
+    : '<p><strong>Error:</strong> ' + (j.message || j.error) + '</p>';
+  loadStatus();
+}
+async function sendMsg() {
+  const to = document.getElementById('to').value.trim();
+  const text = document.getElementById('text').value.trim();
+  const apiKey = document.getElementById('apiKey').value.trim();
+  const r = await fetch('/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(apiKey ? { 'x-api-key': apiKey } : {}) },
+    body: JSON.stringify({ to, text })
+  });
+  const j = await r.json();
+  document.getElementById('sendOut').textContent = JSON.stringify(j, null, 2);
+}
+async function loadMessages() {
+  const r = await fetch('/messages');
+  const j = await r.json();
+  document.getElementById('msgs').textContent = JSON.stringify(j.messages || j, null, 2);
+}
+loadStatus();
+setInterval(loadStatus, 10000);
+</script>
+</body>
+</html>
